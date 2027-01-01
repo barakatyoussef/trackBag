@@ -6,11 +6,12 @@ import {
   ScrollView,
   TouchableOpacity,
   ActivityIndicator,
-  StatusBar,
   Alert,
 } from 'react-native';
 import MapView, { Marker } from 'react-native-maps';
 import { Ionicons } from '@expo/vector-icons';
+import ScreenLayout from '../components/ScreenLayout';
+import { commonStyles } from '../theme/commonStyles';
 import { supabase } from '../config/supabase';
 import { COLORS } from '../theme/colors';
 
@@ -65,9 +66,7 @@ export default function TrackingScreen({ route }) {
         .select('*')
         .order('declared_at', { ascending: false });
 
-      if (userId) {
-        query = query.eq('passenger_id', userId);
-      }
+      if (userId) query = query.eq('passenger_id', userId);
 
       const { data, error } = await query;
       if (error) throw error;
@@ -77,8 +76,7 @@ export default function TrackingScreen({ route }) {
 
       const targetId = route?.params?.reclamationId;
       if (targetId) {
-        const found = list.find((c) => c.id === targetId);
-        setSelectedClaim(found || list[0] || null);
+        setSelectedClaim(list.find((c) => c.id === targetId) || list[0] || null);
       } else if (list.length > 0) {
         setSelectedClaim((prev) =>
           prev ? list.find((c) => c.id === prev.id) || list[0] : list[0]
@@ -126,9 +124,7 @@ export default function TrackingScreen({ route }) {
       )
       .subscribe();
 
-    return () => {
-      supabase.removeChannel(channel);
-    };
+    return () => supabase.removeChannel(channel);
   }, [selectedClaim?.id]);
 
   const handleConfirmDelivery = async () => {
@@ -140,29 +136,26 @@ export default function TrackingScreen({ route }) {
         location_label: 'Bagage remis au passager · Dossier clôturé',
       };
 
-      const { error } = await supabase
+      const { data, error } = await supabase
         .from('reclamations')
         .update(updates)
-        .eq('id', selectedClaim.id);
+        .eq('id', selectedClaim.id)
+        .select();
 
       if (error) throw error;
+      if (!data || data.length === 0) {
+        throw new Error('Mise à jour bloquée par les permissions Supabase (RLS).');
+      }
 
-      setSelectedClaim((prev) => ({ ...prev, ...updates }));
+      setSelectedClaim((prev) => ({ ...prev, ...data[0] }));
       setClaims((prevList) =>
         prevList.map((item) =>
-          item.id === selectedClaim.id ? { ...item, ...updates } : item
+          item.id === selectedClaim.id ? { ...item, ...data[0] } : item
         )
       );
-
-      Alert.alert(
-        'Livraison confirmée',
-        'Merci ! La réception de votre bagage est enregistrée et le dossier PIR est clôturé.'
-      );
+      Alert.alert('Livraison confirmée', 'Votre dossier PIR est désormais clôturé.');
     } catch (err) {
-      Alert.alert(
-        'Erreur',
-        err.message || 'Impossible de confirmer la réception pour le moment.'
-      );
+      Alert.alert('Erreur', err.message || 'Confirmation impossible.');
     } finally {
       setConfirming(false);
     }
@@ -182,59 +175,32 @@ export default function TrackingScreen({ route }) {
     selectedClaim?.location_label || 'Aéroport Mohammed V (CMN) - Zone Tri';
 
   return (
-    <View style={styles.screen}>
-      <StatusBar barStyle="light-content" backgroundColor={COLORS.midnightNavy} />
-
-      {/* HEADER COMPACT */}
-      <View style={styles.header}>
-        <View style={styles.headerTopRow}>
-          <View style={styles.logoContainer}>
-            <View style={styles.logoIconBox}>
-              <Ionicons name="navigate" size={16} color={COLORS.white} />
-              <View style={styles.logoDot} />
-            </View>
-            <View>
-              <Text style={styles.logoText}>
-                Bag<Text style={styles.logoAccent}>Track</Text>
-              </Text>
-              <Text style={styles.headerSubtitle}>Suivi Temps Réel & GPS</Text>
-            </View>
-          </View>
-
-          <View style={styles.livePill}>
-            <View style={styles.livePulse} />
-            <Text style={styles.livePillText}>
-              {isDelivered ? 'CLÔTURÉ' : 'LIVE GPS'}
-            </Text>
-          </View>
-        </View>
-      </View>
-
+    <ScreenLayout
+      subtitle="Suivi Temps Réel & GPS"
+      badgeText={isDelivered ? 'CLÔTURÉ' : 'LIVE GPS'}
+      showLiveDot={!isDelivered}
+      badgeActive={isDelivered}
+    >
       {loading ? (
         <View style={styles.centerBox}>
           <ActivityIndicator size="large" color={COLORS.electricIndigo} />
-          <Text style={styles.loadingText}>Chargement du suivi en direct...</Text>
+          <Text style={styles.mutedText}>Chargement du suivi...</Text>
         </View>
       ) : !selectedClaim ? (
         <View style={styles.centerBox}>
           <Ionicons name="briefcase-outline" size={44} color={COLORS.textMuted} />
           <Text style={styles.emptyTitle}>Aucun dossier PIR actif</Text>
-          <Text style={styles.emptySub}>
-            Créez une réclamation pour suivre votre bagage en temps réel.
+          <Text style={styles.mutedText}>
+            Créez une réclamation pour suivre votre bagage en direct.
           </Text>
         </View>
       ) : (
-        <ScrollView
-          style={styles.container}
-          contentContainerStyle={styles.content}
-          showsVerticalScrollIndicator={false}
-        >
-          {/* SÉLECTEUR DE DOSSIERS PIR */}
+        <>
           {claims.length > 1 && (
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
-              style={styles.pirSelectorRow}
+              style={{ marginBottom: 12 }}
               contentContainerStyle={{ gap: 8 }}
             >
               {claims.map((item) => {
@@ -245,12 +211,7 @@ export default function TrackingScreen({ route }) {
                     style={[styles.pirChip, active && styles.pirChipActive]}
                     onPress={() => setSelectedClaim(item)}
                   >
-                    <Text
-                      style={[
-                        styles.pirChipText,
-                        active && styles.pirChipTextActive,
-                      ]}
-                    >
+                    <Text style={[styles.pirChipText, active && { color: COLORS.white }]}>
                       {item.code_pir}
                     </Text>
                   </TouchableOpacity>
@@ -259,9 +220,9 @@ export default function TrackingScreen({ route }) {
             </ScrollView>
           )}
 
-          {/* CARTE RÉSUMÉ DU DOSSIER PIR */}
+          {/* CARTE RÉSUMÉ PIR */}
           <View style={styles.summaryCard}>
-            <View style={styles.summaryTop}>
+            <View style={styles.rowBetween}>
               <View>
                 <Text style={styles.pirLabel}>DOSSIER PIR</Text>
                 <Text style={styles.pirCode}>{selectedClaim.code_pir}</Text>
@@ -284,7 +245,7 @@ export default function TrackingScreen({ route }) {
               </View>
             </View>
 
-            <View style={styles.addressRow}>
+            <View style={[styles.metaItem, { marginTop: 8 }]}>
               <Ionicons name="home-outline" size={14} color={COLORS.mintSignal} />
               <Text style={styles.addressText} numberOfLines={1}>
                 Livraison : {selectedClaim.delivery_address || 'Adresse associée au PNR'}
@@ -292,16 +253,16 @@ export default function TrackingScreen({ route }) {
             </View>
           </View>
 
-          {/* BLOC 1 : CARTE GPS TEMPS RÉEL */}
-          <View style={styles.card}>
-            <View style={styles.cardHeader}>
+          {/* CARTE GPS */}
+          <View style={commonStyles.card}>
+            <View style={commonStyles.cardHeader}>
               <Ionicons name="location" size={18} color={COLORS.electricIndigo} />
-              <Text style={styles.cardTitle}>Géolocalisation du Bagage</Text>
+              <Text style={commonStyles.cardTitle}>Géolocalisation du Bagage</Text>
             </View>
 
             <View style={styles.mapWrapper}>
               <MapView
-                style={styles.map}
+                style={{ flex: 1 }}
                 region={{
                   latitude,
                   longitude,
@@ -324,11 +285,11 @@ export default function TrackingScreen({ route }) {
             </View>
           </View>
 
-          {/* BLOC 2 : TIMELINE INTERACTIVE EN 4 ÉTAPES */}
-          <View style={styles.card}>
-            <View style={styles.cardHeader}>
+          {/* TIMELINE 4 ÉTAPES */}
+          <View style={commonStyles.card}>
+            <View style={commonStyles.cardHeader}>
               <Ionicons name="git-commit-outline" size={18} color={COLORS.electricIndigo} />
-              <Text style={styles.cardTitle}>Progression d'Acheminement</Text>
+              <Text style={commonStyles.cardTitle}>Progression d'Acheminement</Text>
             </View>
 
             {TIMELINE_STEPS.map((step, index) => {
@@ -337,8 +298,8 @@ export default function TrackingScreen({ route }) {
               const isLast = index === TIMELINE_STEPS.length - 1;
 
               return (
-                <View key={step.key} style={styles.timelineRow}>
-                  <View style={styles.timelineLeft}>
+                <View key={step.key} style={{ flexDirection: 'row', gap: 12 }}>
+                  <View style={{ alignItems: 'center', width: 28 }}>
                     <View
                       style={[
                         styles.stepCircle,
@@ -355,32 +316,33 @@ export default function TrackingScreen({ route }) {
                     {!isLast && (
                       <View
                         style={[
-                          styles.verticalLine,
-                          (index < currentStepIndex || isDelivered) &&
-                            styles.verticalLineDone,
+                          styles.line,
+                          (index < currentStepIndex || isDelivered) && styles.lineDone,
                         ]}
                       />
                     )}
                   </View>
 
-                  <View style={[styles.stepContent, isLast && { paddingBottom: 4 }]}>
-                    <View style={styles.stepTitleRow}>
+                  <View style={{ flex: 1, paddingBottom: isLast ? 4 : 16 }}>
+                    <View style={styles.rowBetween}>
                       <Text
                         style={[
                           styles.stepTitle,
-                          isCompleted && styles.stepTitleDone,
+                          isCompleted && { color: COLORS.midnightNavy },
                         ]}
                       >
                         {step.title}
                       </Text>
                       {isCurrent && (
-                        <View style={styles.currentTag}>
-                          <Text style={styles.currentTagText}>ACTUEL</Text>
+                        <View style={styles.tag}>
+                          <Text style={styles.tagText}>ACTUEL</Text>
                         </View>
                       )}
                       {isLast && isDelivered && (
-                        <View style={styles.deliveredTag}>
-                          <Text style={styles.deliveredTagText}>LIVRÉ</Text>
+                        <View style={[styles.tag, { backgroundColor: COLORS.mintSignal }]}>
+                          <Text style={[styles.tagText, { color: COLORS.midnightNavy }]}>
+                            LIVRÉ
+                          </Text>
                         </View>
                       )}
                     </View>
@@ -392,10 +354,9 @@ export default function TrackingScreen({ route }) {
 
             {selectedClaim.status === 'delivering' && (
               <TouchableOpacity
-                style={[styles.confirmBtn, confirming && { opacity: 0.6 }]}
+                style={[styles.confirmBtn, confirming && commonStyles.disabledBtn]}
                 onPress={handleConfirmDelivery}
                 disabled={confirming}
-                activeOpacity={0.85}
               >
                 {confirming ? (
                   <ActivityIndicator color={COLORS.midnightNavy} />
@@ -417,100 +378,23 @@ export default function TrackingScreen({ route }) {
             {isDelivered && (
               <View style={styles.closedBanner}>
                 <Ionicons name="shield-checkmark" size={18} color={COLORS.midnightNavy} />
-                <Text style={styles.closedBannerText}>
+                <Text style={styles.closedText}>
                   Bagage remis au passager · Dossier PIR clôturé
                 </Text>
               </View>
             )}
           </View>
-        </ScrollView>
+        </>
       )}
-    </View>
+    </ScreenLayout>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: COLORS.cloudWhite },
-  header: {
-    backgroundColor: COLORS.midnightNavy,
-    paddingTop: 38,
-    paddingBottom: 14,
-    paddingHorizontal: 18,
-    borderBottomLeftRadius: 20,
-    borderBottomRightRadius: 20,
-  },
-  headerTopRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  logoContainer: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  logoIconBox: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    backgroundColor: COLORS.electricIndigo,
-    justifyContent: 'center',
-    alignItems: 'center',
-    position: 'relative',
-  },
-  logoDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: COLORS.mintSignal,
-    position: 'absolute',
-    top: 5,
-    right: 5,
-  },
-  logoText: { fontSize: 19, fontWeight: '800', color: COLORS.white },
-  logoAccent: { color: COLORS.mintSignal },
-  headerSubtitle: { fontSize: 11, color: COLORS.skyViolet, fontWeight: '600' },
-  livePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: '#192657',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: COLORS.mintSignal,
-  },
-  livePulse: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-    backgroundColor: COLORS.mintSignal,
-  },
-  livePillText: {
-    color: COLORS.mintSignal,
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 0.8,
-  },
-  centerBox: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 24,
-  },
-  loadingText: { marginTop: 10, color: COLORS.textMuted, fontWeight: '600' },
-  emptyTitle: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: COLORS.midnightNavy,
-    marginTop: 12,
-  },
-  emptySub: {
-    fontSize: 13,
-    color: COLORS.textMuted,
-    textAlign: 'center',
-    marginTop: 6,
-  },
-  container: { flex: 1 },
-  content: { padding: 14, paddingBottom: 40 },
-  pirSelectorRow: { marginBottom: 12 },
+  centerBox: { alignItems: 'center', justifyContent: 'center', paddingVertical: 60 },
+  emptyTitle: { fontSize: 17, fontWeight: '800', color: COLORS.midnightNavy, marginTop: 10 },
+  mutedText: { fontSize: 13, color: COLORS.textMuted, textAlign: 'center', marginTop: 6 },
+  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   pirChip: {
     backgroundColor: COLORS.white,
     paddingHorizontal: 12,
@@ -523,46 +407,22 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.electricIndigo,
     borderColor: COLORS.electricIndigo,
   },
-  pirChipText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: COLORS.midnightNavy,
-  },
-  pirChipTextActive: { color: COLORS.white },
+  pirChipText: { fontSize: 12, fontWeight: '700', color: COLORS.midnightNavy },
   summaryCard: {
     backgroundColor: COLORS.midnightNavy,
     borderRadius: 16,
     padding: 16,
     marginBottom: 12,
   },
-  summaryTop: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  pirLabel: {
-    color: COLORS.skyViolet,
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 1,
-  },
-  pirCode: {
-    color: COLORS.white,
-    fontSize: 20,
-    fontWeight: '800',
-    marginTop: 2,
-  },
+  pirLabel: { color: COLORS.skyViolet, fontSize: 10, fontWeight: '700', letterSpacing: 1 },
+  pirCode: { color: COLORS.white, fontSize: 20, fontWeight: '800', marginTop: 2 },
   statusBadge: {
     backgroundColor: COLORS.mintSignal,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 12,
   },
-  statusBadgeText: {
-    color: COLORS.midnightNavy,
-    fontSize: 11,
-    fontWeight: '800',
-  },
+  statusBadgeText: { color: COLORS.midnightNavy, fontSize: 11, fontWeight: '800' },
   metaRow: {
     flexDirection: 'row',
     gap: 16,
@@ -571,47 +431,16 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: '#1E2C5E',
   },
-  metaItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  metaItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   metaText: { color: COLORS.cloudWhite, fontSize: 12, fontWeight: '600' },
-  addressRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginTop: 8,
-  },
-  addressText: {
-    color: COLORS.mintSignal,
-    fontSize: 12,
-    fontWeight: '600',
-    flex: 1,
-  },
-  card: {
-    backgroundColor: COLORS.white,
-    borderRadius: 16,
-    padding: 15,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  cardHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 12,
-  },
-  cardTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: COLORS.midnightNavy,
-  },
+  addressText: { color: COLORS.mintSignal, fontSize: 12, fontWeight: '600', flex: 1 },
   mapWrapper: {
-    height: 190,
+    height: 185,
     borderRadius: 12,
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: COLORS.border,
   },
-  map: { flex: 1 },
   locationFooter: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -621,14 +450,7 @@ const styles = StyleSheet.create({
     padding: 9,
     borderRadius: 10,
   },
-  locationText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: COLORS.midnightNavy,
-    flex: 1,
-  },
-  timelineRow: { flexDirection: 'row', gap: 12 },
-  timelineLeft: { alignItems: 'center', width: 28 },
+  locationText: { fontSize: 12, fontWeight: '700', color: COLORS.midnightNavy, flex: 1 },
   stepCircle: {
     width: 28,
     height: 28,
@@ -639,54 +461,19 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  stepCircleDone: {
-    backgroundColor: COLORS.mintSignal,
-    borderColor: COLORS.mintSignal,
-  },
-  stepCircleCurrent: {
-    borderColor: COLORS.electricIndigo,
-    borderWidth: 2.5,
-  },
-  verticalLine: {
-    width: 2,
-    flex: 1,
-    backgroundColor: COLORS.border,
-    marginVertical: 3,
-  },
-  verticalLineDone: { backgroundColor: COLORS.mintSignal },
-  stepContent: { flex: 1, paddingBottom: 18 },
-  stepTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  stepTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: COLORS.textMuted,
-  },
-  stepTitleDone: { color: COLORS.midnightNavy },
-  currentTag: {
+  stepCircleDone: { backgroundColor: COLORS.mintSignal, borderColor: COLORS.mintSignal },
+  stepCircleCurrent: { borderColor: COLORS.electricIndigo, borderWidth: 2.5 },
+  line: { width: 2, flex: 1, backgroundColor: COLORS.border, marginVertical: 3 },
+  lineDone: { backgroundColor: COLORS.mintSignal },
+  stepTitle: { fontSize: 14, fontWeight: '700', color: COLORS.textMuted },
+  stepDesc: { fontSize: 12, color: COLORS.textMuted, marginTop: 3, lineHeight: 17 },
+  tag: {
     backgroundColor: COLORS.electricIndigo,
     paddingHorizontal: 7,
     paddingVertical: 2,
     borderRadius: 6,
   },
-  currentTagText: { color: COLORS.white, fontSize: 9, fontWeight: '800' },
-  deliveredTag: {
-    backgroundColor: COLORS.mintSignal,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: 6,
-  },
-  deliveredTagText: { color: COLORS.midnightNavy, fontSize: 9, fontWeight: '800' },
-  stepDesc: {
-    fontSize: 12,
-    color: COLORS.textMuted,
-    marginTop: 3,
-    lineHeight: 17,
-  },
+  tagText: { color: COLORS.white, fontSize: 9, fontWeight: '800' },
   confirmBtn: {
     flexDirection: 'row',
     justifyContent: 'center',
@@ -695,18 +482,9 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.mintSignal,
     paddingVertical: 14,
     borderRadius: 12,
-    marginTop: 14,
-    shadowColor: COLORS.midnightNavy,
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.12,
-    shadowRadius: 6,
-    elevation: 3,
+    marginTop: 12,
   },
-  confirmBtnText: {
-    color: COLORS.midnightNavy,
-    fontWeight: '800',
-    fontSize: 14,
-  },
+  confirmBtnText: { color: COLORS.midnightNavy, fontWeight: '800', fontSize: 14 },
   closedBanner: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -715,14 +493,9 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.cloudWhite,
     borderWidth: 1,
     borderColor: COLORS.mintSignal,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
+    padding: 12,
     borderRadius: 12,
-    marginTop: 14,
+    marginTop: 12,
   },
-  closedBannerText: {
-    color: COLORS.midnightNavy,
-    fontWeight: '700',
-    fontSize: 12,
-  },
+  closedText: { color: COLORS.midnightNavy, fontWeight: '700', fontSize: 12 },
 });

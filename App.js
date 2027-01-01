@@ -1,31 +1,24 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import TrackingScreen from './src/screens/TrackingScreen';
 import NewClaimScreen from './src/screens/NewClaimScreen';
 import { supabase } from './src/config/supabase';
 
 export default function App() {
+  const [ready, setReady] = useState(false);
+
   useEffect(() => {
-    async function initTestUser() {
-      const credentials = {
+    async function initSession() {
+      await supabase.auth.signInWithPassword({
         email: 'test@bagtrack.ma',
         password: 'Password123!',
-      };
-
-      const { error } = await supabase.auth.signInWithPassword(credentials);
-
-      // si on a pas de compte on va le creer juste pour le test
-      if (error) {
-        await supabase.auth.signUp({
-          ...credentials,
-          options: {
-            data: { full_name: 'Youssef Test', role: 'passenger' },
-          },
-        });
-      }
+      });
+      setReady(true);
     }
-
-    initTestUser();
+    initSession();
   }, []);
+
+  if (!ready) return null;
 
   return (
     <SafeAreaProvider>
