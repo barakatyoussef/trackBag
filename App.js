@@ -1,28 +1,40 @@
 import React, { useEffect, useState } from 'react';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
-import TrackingScreen from './src/screens/TrackingScreen';
-import NewClaimScreen from './src/screens/NewClaimScreen';
+import { View, ActivityIndicator } from 'react-native';
+import AppNavigator from './src/navigation/AppNavigator';
 import { supabase } from './src/config/supabase';
+import { COLORS } from './src/theme/colors';
 
 export default function App() {
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    async function initSession() {
-      await supabase.auth.signInWithPassword({
-        email: 'test@bagtrack.ma',
-        password: 'Password123!',
-      });
+    const initSession = async () => {
+      const { data } = await supabase.auth.getSession();
+      if (!data?.session) {
+        await supabase.auth.signInWithPassword({
+          email: 'test@bagtrack.ma',
+          password: 'Password123!',
+        });
+      }
       setReady(true);
-    }
+    };
     initSession();
   }, []);
 
-  if (!ready) return null;
+  if (!ready) {
+    return (
+      <View
+        style={{
+          flex: 1,
+          justifyContent: 'center',
+          alignItems: 'center',
+          backgroundColor: COLORS.midnightNavy,
+        }}
+      >
+        <ActivityIndicator size="large" color={COLORS.mintSignal} />
+      </View>
+    );
+  }
 
-  return (
-    <SafeAreaProvider>
-      <NewClaimScreen />
-    </SafeAreaProvider>
-  );
+  return <AppNavigator />;
 }

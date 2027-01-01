@@ -35,8 +35,8 @@ export default function NewClaimScreen({ navigation, route }) {
 
   const [photoUri, setPhotoUri] = useState(null);
   const [photoBase64, setPhotoBase64] = useState(null);
-  const [bagColor, setBagColor] = useState('Noir');
-  const [bagType, setBagType] = useState('Valise rigide');
+  const [bagColor, setBagColor] = useState('');
+  const [bagType, setBagType] = useState('');
   const [aiResult, setAiResult] = useState(null);
   const [analyzingAi, setAnalyzingAi] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -161,7 +161,11 @@ export default function NewClaimScreen({ navigation, route }) {
         isTagless,
         deliveryAddress,
         photoBase64,
-        aiAttributes: aiResult?.attributes || { color: bagColor, bag_type: bagType },
+        aiAttributes: aiResult?.attributes || {
+          color: bagColor || 'Non précisée',
+          bag_type: bagType || 'Valise',
+          brand: 'Non identifiée',
+        },
       });
 
       setSubmitting(false);
@@ -170,7 +174,9 @@ export default function NewClaimScreen({ navigation, route }) {
         {
           text: 'Suivre mon bagage',
           onPress: () =>
-            navigation?.navigate?.('Tracking', { reclamationId: res.reclamation.id }),
+            navigation?.replace
+              ? navigation.replace('Tracking', { reclamationId: res.reclamation.id })
+              : navigation?.navigate?.('Tracking', { reclamationId: res.reclamation.id }),
         },
       ]);
     } catch (err) {
@@ -190,6 +196,7 @@ export default function NewClaimScreen({ navigation, route }) {
       badgeActive={scanVerified}
       keyboardAware
       scrollViewRef={scrollViewRef}
+      onBack={navigation?.canGoBack?.() ? () => navigation.goBack() : undefined}
     >
       {/* ÉTAPE 01 : SCANNER */}
       <View style={commonStyles.card}>

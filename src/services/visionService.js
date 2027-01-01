@@ -6,24 +6,15 @@ const GEMINI_API_KEY = process.env.EXPO_PUBLIC_GEMINI_API_KEY;
  * 1. Analyse d'image via API Computer Vision (Gemini Vision)
  * Extrait les attributs visuels structurés d'un bagage à partir de sa photo.
  */
-export async function extractBagAttributesWithVision(
-  photoBase64,
-  fallbackHints = {},
-) {
-  const defaultAttributes = {
-    color: fallbackHints.color || "Noir",
-    bag_type: fallbackHints.bag_type || "Valise rigide",
-    brand: fallbackHints.brand || "Non identifiée",
-    material: "Synthétique / Rigide",
-    distinctive_features: "Bagage standard sans signe particulier détecté",
-  };
-
-  if (!photoBase64 || !GEMINI_API_KEY) {
-    return defaultAttributes;
+export async function extractBagAttributesWithVision(photoBase64) {
+  if (!GEMINI_API_KEY) {
+    throw new Error("Clé API Gemini manquante dans .env (EXPO_PUBLIC_GEMINI_API_KEY).");
+  }
+  if (!photoBase64) {
+    throw new Error("Image invalide : données base64 manquantes.");
   }
 
-  try {
-    const prompt = `Tu es un système expert de reconnaissance visuelle de bagages en aéroport (BagTrack AI).
+  const prompt = `Tu es un système expert de reconnaissance visuelle de bagages en aéroport (BagTrack AI).
 Analyse cette photo de bagage et réponds UNIQUEMENT avec un objet JSON valide sans markdown contenant exactement ces clés :
 {
   "color": "Couleur principale précise (ex: Marron, Noir, Rose gold, Bleu marine, Gris, Rouge)",
@@ -33,50 +24,55 @@ Analyse cette photo de bagage et réponds UNIQUEMENT avec un objet JSON valide s
   "distinctive_features": "Courte description des détails visuels (poignée, sangles, roulettes, texture)"
 }`;
 
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${GEMINI_API_KEY}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [
-            {
-              parts: [
-                { text: prompt },
-                {
-                  inline_data: {
-                    mime_type: "image/jpeg",
-                    data: photoBase64,
-                  },
+  const response = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${GEMINI_API_KEY}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [
+          {
+            parts: [
+              { text: prompt },
+              {
+                inline_data: {
+                  mime_type: "image/jpeg",
+                  data: photoBase64,
                 },
-              ],
-            },
-          ],
-          generationConfig: {
-            temperature: 0.1,
-            responseMimeType: "application/json",
+              },
+            ],
           },
-        }),
-      },
-    );
+        ],
+        generationConfig: {
+          temperature: 0.1,
+          responseMimeType: "application/json",
+        },
+      }),
+    },
+  );
 
-    const json = await response.json();
-    const rawText = json?.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!rawText) return defaultAttributes;
+  const json = await response.json();
 
-    const parsed = JSON.parse(rawText);
-    return {
-      color: parsed.color || defaultAttributes.color,
-      bag_type: parsed.bag_type || defaultAttributes.bag_type,
-      brand: parsed.brand || defaultAttributes.brand,
-      material: parsed.material || defaultAttributes.material,
-      distinctive_features:
-        parsed.distinctive_features || defaultAttributes.distinctive_features,
-    };
-  } catch (err) {
-    console.warn("Fallback Vision IA utilisé :", err.message);
-    return defaultAttributes;
+  if (!response.ok) {
+    const apiMsg = json?.error?.message || `Erreur HTTP ${response.status}`;
+    throw new Error(`API Gemini Vision : ${apiMsg}`);
   }
+
+  const rawText = json?.candidates?.[0]?.content?.parts?.[0]?.text;
+  if (!rawText) {
+    throw new Error("Réponse vide de l'API Vision.");
+  }
+
+  const cleaned = rawText.replace(/```json|```/g, "").trim();
+  const parsed = JSON.parse(cleaned);
+
+  return {
+    color: parsed.color || "Non précisée",
+    bag_type: parsed.bag_type || "Valise",
+    brand: parsed.brand || "Non identifiée",
+    material: parsed.material || "Non précisée",
+    distinctive_features: parsed.distinctive_features || "",
+  };
 }
 
 /**
@@ -242,4 +238,48 @@ export async function matchFoundBagWithClaims(photoBase64, fallbackHints = {}) {
 
   suggestions.sort((a, b) => b.similarityScore - a.similarityScore);
   return { attributes, suggestions };
+}
+
+/**
+ * 5. Validation d'une suggestion de matching IA par l'Agent d'Escale (Écran 6 / TC-04 & TC-05)
+ */
+export async function validateAiSuggestion({
+  reclamationId,
+  foundAttributes,
+  airportLat = 33.3675,
+  airportLng = -7.5898,
+  locationLabel = "Aéroport Mohammed V (CMN) - Bagage localisé (IA)",
+}) {
+  // 1. Enregistrer le bagage trouvé sans étiquette et le rattacher au dossier PIR
+  const { error: bagError } = await supabase.from("bagages").insert({
+    reclamation_id: reclamationId,
+    is_tagless: true,
+    color: foundAttributes?.color || "Non précisée",
+    brand: foundAttributes?.brand || "Non identifiée",
+    bag_type: foundAttributes?.bag_type || "Valise",
+    ai_tags: foundAttributes || {},
+  });
+
+  if (bagError) {
+    throw new Error(`Erreur enregistrement bagage : ${bagError.message}`);
+  }
+
+  // 2. Mettre à jour le statut de la réclamation vers 'located' (Temps Réel E4)
+  const { data, error: recError } = await supabase
+    .from("reclamations")
+    .update({
+      status: "located",
+      current_lat: airportLat,
+      current_lng: airportLng,
+      location_label: locationLabel,
+    })
+    .eq("id", reclamationId)
+    .select()
+    .single();
+
+  if (recError) {
+    throw new Error(`Erreur mise à jour statut : ${recError.message}`);
+  }
+
+  return data;
 }

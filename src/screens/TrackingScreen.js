@@ -50,7 +50,7 @@ const STATUS_LABELS = {
   delivered: 'Livré',
 };
 
-export default function TrackingScreen({ route }) {
+export default function TrackingScreen({ navigation, route }) {
   const [claims, setClaims] = useState([]);
   const [selectedClaim, setSelectedClaim] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -91,7 +91,7 @@ export default function TrackingScreen({ route }) {
 
   useEffect(() => {
     fetchClaims();
-  }, []);
+  }, [route?.params?.reclamationId]);
 
   useEffect(() => {
     if (!selectedClaim?.id) return;
@@ -180,6 +180,7 @@ export default function TrackingScreen({ route }) {
       badgeText={isDelivered ? 'CLÔTURÉ' : 'LIVE GPS'}
       showLiveDot={!isDelivered}
       badgeActive={isDelivered}
+      onBack={navigation?.canGoBack?.() ? () => navigation.goBack() : undefined}
     >
       {loading ? (
         <View style={styles.centerBox}>

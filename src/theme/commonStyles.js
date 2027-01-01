@@ -2,6 +2,28 @@ import { StyleSheet } from 'react-native';
 import { COLORS } from './colors';
 
 export const commonStyles = StyleSheet.create({
+  // --- LAYOUT & ALIGNEMENT ---
+  row: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  rowBetween: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  metaItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  helperText: {
+    fontSize: 11,
+    color: COLORS.textMuted,
+    lineHeight: 16,
+  },
+
+  // --- CARTES & EN-TÊTES DE SECTION ---
   card: {
     backgroundColor: COLORS.white,
     borderRadius: 16,
@@ -9,90 +31,132 @@ export const commonStyles = StyleSheet.create({
     marginBottom: 12,
     borderWidth: 1,
     borderColor: COLORS.border,
-    shadowColor: COLORS.midnightNavy,
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    elevation: 2,
   },
   cardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 9,
-    marginBottom: 10,
-  },
-  cardTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: COLORS.midnightNavy,
+    gap: 8,
+    marginBottom: 12,
   },
   stepBadge: {
-    backgroundColor: COLORS.midnightNavy,
+    backgroundColor: '#EEF2FF',
     paddingHorizontal: 8,
     paddingVertical: 3,
-    borderRadius: 8,
+    borderRadius: 7,
   },
   stepBadgeText: {
-    color: COLORS.white,
+    color: COLORS.electricIndigo,
     fontSize: 11,
     fontWeight: '800',
   },
+  cardTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: COLORS.midnightNavy,
+  },
+
+  // --- CARTE HERO PIR & STATUTS ---
+  heroCard: {
+    backgroundColor: COLORS.midnightNavy,
+    borderRadius: 16,
+    padding: 16,
+    marginBottom: 12,
+  },
+  pirLabel: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: COLORS.skyViolet,
+    letterSpacing: 1,
+  },
+  pirCode: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: COLORS.white,
+    marginTop: 2,
+  },
+  statusBadge: {
+    backgroundColor: COLORS.mintSignal,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  statusBadgeText: {
+    color: COLORS.midnightNavy,
+    fontSize: 11,
+    fontWeight: '800',
+  },
+
+  // --- FORMULAIRES & INPUTS ---
   inputLabel: {
     fontSize: 12,
-    fontWeight: '600',
+    fontWeight: '700',
     color: COLORS.midnightNavy,
-    marginBottom: 4,
+    marginBottom: 5,
     marginTop: 8,
   },
   input: {
     backgroundColor: COLORS.cloudWhite,
     borderWidth: 1,
     borderColor: COLORS.border,
-    borderRadius: 10,
+    borderRadius: 11,
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 14,
-    color: COLORS.midnightNavy,
     fontWeight: '600',
+    color: COLORS.midnightNavy,
   },
+
+  // --- BOUTONS & BANNIÈRES ---
   primaryBtn: {
     flexDirection: 'row',
-    justifyContent: 'center',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 8,
     backgroundColor: COLORS.electricIndigo,
     paddingVertical: 14,
+    paddingHorizontal: 16,
     borderRadius: 13,
-    shadowColor: COLORS.electricIndigo,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.22,
-    shadowRadius: 7,
-    elevation: 3,
   },
   primaryBtnText: {
     color: COLORS.white,
-    fontWeight: '800',
     fontSize: 14,
-    letterSpacing: 0.2,
+    fontWeight: '800',
   },
   secondaryBtn: {
     flex: 1,
     flexDirection: 'row',
-    justifyContent: 'center',
     alignItems: 'center',
-    gap: 6,
-    backgroundColor: COLORS.cloudWhite,
-    paddingVertical: 11,
-    borderRadius: 10,
-    borderWidth: 1,
+    justifyContent: 'center',
+    gap: 7,
+    backgroundColor: COLORS.white,
+    borderWidth: 1.2,
     borderColor: COLORS.skyViolet,
+    paddingVertical: 11,
+    borderRadius: 12,
   },
   secondaryBtnText: {
-    color: COLORS.electricIndigo,
-    fontWeight: '700',
+    color: COLORS.midnightNavy,
     fontSize: 13,
+    fontWeight: '700',
   },
   disabledBtn: {
-    opacity: 0.6,
+    opacity: 0.65,
+  },
+  successBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: COLORS.cloudWhite,
+    borderWidth: 1,
+    borderColor: COLORS.mintSignal,
+    padding: 12,
+    borderRadius: 12,
+    marginTop: 12,
+  },
+  successBannerText: {
+    color: COLORS.midnightNavy,
+    fontWeight: '700',
+    fontSize: 12,
   },
 });
