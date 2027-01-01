@@ -355,19 +355,38 @@ export default function NewClaimScreen({ navigation, route }) {
           <View style={styles.aiBox}>
             <Text style={styles.aiTitle}>Attributs détectés par IA</Text>
             <View style={styles.chipsWrap}>
-              {['color', 'bag_type', 'brand'].map((k) => (
-                <View key={k} style={styles.chip}>
-                  <Text style={styles.chipText}>{aiResult.attributes[k]}</Text>
-                </View>
-              ))}
-            </View>
-            {aiResult.matches.length > 0 && (
-              <View style={styles.matchBanner}>
-                <Text style={styles.matchText}>
-                  {aiResult.matches.length} correspondance(s) (jusqu'à{' '}
-                  {aiResult.matches[0].similarityScore}%)
+              <View style={styles.chip}>
+                <Text style={styles.chipText}>
+                  Couleur : {aiResult.attributes.color}
                 </Text>
               </View>
+              <View style={styles.chip}>
+                <Text style={styles.chipText}>
+                  Type : {aiResult.attributes.bag_type}
+                </Text>
+              </View>
+              <View style={styles.chip}>
+                <Text style={styles.chipText}>
+                  Marque : {aiResult.attributes.brand}
+                </Text>
+              </View>
+            </View>
+
+            {aiResult.matches.length > 0 ? (
+              <View style={styles.matchBanner}>
+                <Text style={styles.matchText}>
+                  {aiResult.matches.length} correspondance(s) détectée(s) (jusqu'à{' '}
+                  {aiResult.matches[0].similarityScore}% de similarité)
+                </Text>
+                <Text style={styles.matchSubText}>
+                  {aiResult.matches[0].brand} · {aiResult.matches[0].color} —{' '}
+                  {aiResult.matches[0].found_at}
+                </Text>
+              </View>
+            ) : (
+              <Text style={styles.noMatchText}>
+                Aucune correspondance immédiate en magasin · Profil visuel indexé pour le matching IA.
+              </Text>
             )}
           </View>
         )}
@@ -453,4 +472,16 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   matchText: { color: COLORS.midnightNavy, fontWeight: '800', fontSize: 12 },
+  matchSubText: {
+    color: COLORS.midnightNavy,
+    fontSize: 11,
+    fontWeight: '600',
+    marginTop: 3,
+  },
+  noMatchText: {
+    fontSize: 11,
+    color: COLORS.textMuted,
+    marginTop: 10,
+    fontStyle: 'italic',
+  },
 });

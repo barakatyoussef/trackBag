@@ -1,82 +1,245 @@
-import { supabase } from '../config/supabase';
+import { supabase } from "../config/supabase";
 
 const GEMINI_API_KEY = process.env.EXPO_PUBLIC_GEMINI_API_KEY;
 
-export async function analyzeBagAndMatch(base64Image, fallbackMeta = {}) {
-  let extracted = {
-    color: fallbackMeta.color || 'Noir',
-    brand: fallbackMeta.brand || 'Non identifiée',
-    bag_type: fallbackMeta.bag_type || 'Valise rigide',
-    distinguishing_features: 'Coque rigide, 4 roues pivotantes',
+/**
+ * 1. Analyse d'image via API Computer Vision (Gemini Vision)
+ * Extrait les attributs visuels structurés d'un bagage à partir de sa photo.
+ */
+export async function extractBagAttributesWithVision(
+  photoBase64,
+  fallbackHints = {},
+) {
+  const defaultAttributes = {
+    color: fallbackHints.color || "Noir",
+    bag_type: fallbackHints.bag_type || "Valise rigide",
+    brand: fallbackHints.brand || "Non identifiée",
+    material: "Synthétique / Rigide",
+    distinctive_features: "Bagage standard sans signe particulier détecté",
   };
 
-  // 1. Extraction visuelle via API Computer Vision (si clé configurée dans .env)
-  if (GEMINI_API_KEY && base64Image) {
-    try {
-      const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${GEMINI_API_KEY}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [
-              {
-                parts: [
-                  {
-                    text: 'Analyse cette photo de bagage et réponds UNIQUEMENT en français et en JSON valide avec les clés exactes : {"color": "...", "brand": "...", "bag_type": "...", "distinguishing_features": "..."}. Si la marque n est pas visible, écris "Non détectée".',
-                  },
-                  {
-                    inline_data: {
-                      mime_type: 'image/jpeg',
-                      data: base64Image,
-                    },
-                  },
-                ],
-              },
-            ],
-          }),
-        }
-      );
-
-      const data = await response.json();
-      const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-      const jsonMatch = rawText.match(/\{[\s\S]*\}/);
-      if (jsonMatch) {
-        extracted = { ...extracted, ...JSON.parse(jsonMatch[0]) };
-      }
-    } catch (err) {
-      console.warn('Fallback attributs par défaut:', err.message);
-    }
+  if (!photoBase64 || !GEMINI_API_KEY) {
+    return defaultAttributes;
   }
 
-  // 2. Comparaison avec les bagages trouvés sans étiquette dans Supabase
-  let bestMatches = [];
   try {
-    const { data: foundBags, error } = await supabase
-      .from('bagages')
-      .select('id, photo_url, color, brand, bag_type, location_label, created_at')
-      .eq('is_tagless', true)
-      .is('reclamation_id', null);
+    const prompt = `Tu es un système expert de reconnaissance visuelle de bagages en aéroport (BagTrack AI).
+Analyse cette photo de bagage et réponds UNIQUEMENT avec un objet JSON valide sans markdown contenant exactement ces clés :
+{
+  "color": "Couleur principale précise (ex: Marron, Noir, Rose gold, Bleu marine, Gris, Rouge)",
+  "bag_type": "Type précis du bagage (ex: Valise cabine, Valise rigide, Valise souple, Sac de voyage)",
+  "brand": "Identifie la marque du bagage à partir du logo, de la plaque métallique, des finitions ou du modèle (ex: Samsonite, Delsey, Tumi, Rimowa, Louis Vuitton, American Tourister) ; mets 'Non identifiée' uniquement si vraiment aucun indice n'existe",
+  "material": "Matière principale (ex: Cuir, Polycarbonate, Tissu, ABS)",
+  "distinctive_features": "Courte description des détails visuels (poignée, sangles, roulettes, texture)"
+}`;
 
-    if (!error && Array.isArray(foundBags)) {
-      bestMatches = foundBags
-        .map((bag) => {
-          let score = 35;
-          if (bag.color && bag.color.toLowerCase() === extracted.color.toLowerCase()) score += 35;
-          if (bag.bag_type && bag.bag_type.toLowerCase() === extracted.bag_type.toLowerCase()) score += 20;
-          if (bag.brand && bag.brand.toLowerCase() === extracted.brand.toLowerCase()) score += 10;
-          return { ...bag, similarityScore: Math.min(score, 98) };
-        })
-        .filter((b) => b.similarityScore >= 55)
-        .sort((a, b) => b.similarityScore - a.similarityScore)
-        .slice(0, 3);
-    }
+    const response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${GEMINI_API_KEY}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [
+            {
+              parts: [
+                { text: prompt },
+                {
+                  inline_data: {
+                    mime_type: "image/jpeg",
+                    data: photoBase64,
+                  },
+                },
+              ],
+            },
+          ],
+          generationConfig: {
+            temperature: 0.1,
+            responseMimeType: "application/json",
+          },
+        }),
+      },
+    );
+
+    const json = await response.json();
+    const rawText = json?.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!rawText) return defaultAttributes;
+
+    const parsed = JSON.parse(rawText);
+    return {
+      color: parsed.color || defaultAttributes.color,
+      bag_type: parsed.bag_type || defaultAttributes.bag_type,
+      brand: parsed.brand || defaultAttributes.brand,
+      material: parsed.material || defaultAttributes.material,
+      distinctive_features:
+        parsed.distinctive_features || defaultAttributes.distinctive_features,
+    };
   } catch (err) {
-    console.warn('Erreur matching Supabase:', err.message);
+    console.warn("Fallback Vision IA utilisé :", err.message);
+    return defaultAttributes;
+  }
+}
+
+/**
+ * 2. Calcul du Score de Similarité (0% à 100%) entre deux bagages
+ * Pondération : Couleur (35%) + Type (25%) + Marque (20%) + Détails/Matière (20%)
+ */
+export function computeBagSimilarity(bagA, bagB) {
+  let score = 0;
+
+  const norm = (v) => (v || "").toString().trim().toLowerCase();
+
+  const colorA = norm(bagA.color);
+  const colorB = norm(bagB.color);
+  if (colorA && colorB) {
+    if (colorA === colorB) {
+      score += 35;
+    } else if (colorA.includes(colorB) || colorB.includes(colorA)) {
+      score += 22;
+    }
   }
 
-  return {
-    attributes: extracted,
-    matches: bestMatches,
-  };
+  const typeA = norm(bagA.bag_type);
+  const typeB = norm(bagB.bag_type);
+  if (typeA && typeB) {
+    if (typeA === typeB) {
+      score += 25;
+    } else if (typeA.includes("valise") && typeB.includes("valise")) {
+      score += 15;
+    }
+  }
+
+  const brandA = norm(bagA.brand);
+  const brandB = norm(bagB.brand);
+  if (
+    brandA &&
+    brandB &&
+    brandA !== "non identifiée" &&
+    brandB !== "non identifiée"
+  ) {
+    if (brandA === brandB) {
+      score += 20;
+    }
+  } else {
+    // Score neutre partiel si la marque n'est pas lisible sur la photo
+    score += 10;
+  }
+
+  // Comparaison des mots-clés descriptifs / matière
+  const textA = `${norm(bagA.material)} ${norm(bagA.distinctive_features)}`;
+  const textB = `${norm(bagB.material)} ${norm(bagB.distinctive_features)}`;
+  const wordsA = textA.split(/[\s,.-]+/).filter((w) => w.length > 3);
+  const wordsB = new Set(textB.split(/[\s,.-]+/).filter((w) => w.length > 3));
+
+  if (wordsA.length > 0 && wordsB.size > 0) {
+    let common = 0;
+    wordsA.forEach((w) => {
+      if (wordsB.has(w)) common += 1;
+    });
+    const ratio = Math.min(1, common / Math.max(2, wordsA.length));
+    score += Math.round(ratio * 20);
+  } else {
+    score += 10;
+  }
+
+  return Math.min(99, Math.max(15, score));
+}
+
+/**
+ * 3. Côté Passager (Écran 3 - NewClaimScreen) :
+ * Extrait les attributs de la valise perdue et cherche les correspondances
+ * parmi les bagages trouvés sans propriétaire (reclamation_id IS NULL).
+ */
+export async function analyzeBagAndMatch(photoBase64, fallbackHints = {}) {
+  const attributes = await extractBagAttributesWithVision(
+    photoBase64,
+    fallbackHints,
+  );
+
+  const { data: foundBags, error } = await supabase
+    .from("bagages")
+    .select("*")
+    .is("reclamation_id", null);
+
+  if (error || !foundBags) {
+    return { attributes, matches: [] };
+  }
+
+  const matches = foundBags
+    .map((bag) => {
+      const bagAttrs = {
+        color: bag.color,
+        bag_type: bag.bag_type,
+        brand: bag.brand,
+        material: bag.ai_tags?.material,
+        distinctive_features: bag.ai_tags?.distinctive_features,
+      };
+      const similarityScore = computeBagSimilarity(attributes, bagAttrs);
+      return {
+        id: bag.id,
+        similarityScore,
+        color: bag.color,
+        bag_type: bag.bag_type,
+        brand: bag.brand,
+        found_at: bag.ai_tags?.found_at || "Magasin Bagages Escale",
+        distinctive_features: bag.ai_tags?.distinctive_features || "",
+      };
+    })
+    .filter((m) => m.similarityScore >= 55)
+    .sort((a, b) => b.similarityScore - a.similarityScore);
+
+  return { attributes, matches };
+}
+
+/**
+ * 4. Côté Agent d'Escale (Écran 6 - Console Admin / TC-04) :
+ * Quand un agent photographie un bagage trouvé sans étiquette, compare avec
+ * toutes les réclamations ouvertes ('registered') et suggère les meilleurs dossiers PIR.
+ */
+export async function matchFoundBagWithClaims(photoBase64, fallbackHints = {}) {
+  const attributes = await extractBagAttributesWithVision(
+    photoBase64,
+    fallbackHints,
+  );
+
+  const { data: openClaims, error } = await supabase
+    .from("reclamations")
+    .select("id, code_pir, flight_number, pnr, status, bagages(*)")
+    .eq("status", "registered");
+
+  if (error || !openClaims) {
+    return { attributes, suggestions: [] };
+  }
+
+  const suggestions = [];
+  openClaims.forEach((claim) => {
+    const claimBag = Array.isArray(claim.bagages)
+      ? claim.bagages[0]
+      : claim.bagages;
+    if (!claimBag) return;
+
+    const similarityScore = computeBagSimilarity(attributes, {
+      color: claimBag.color,
+      bag_type: claimBag.bag_type,
+      brand: claimBag.brand,
+      material: claimBag.ai_tags?.material,
+      distinctive_features: claimBag.ai_tags?.distinctive_features,
+    });
+
+    if (similarityScore >= 50) {
+      suggestions.push({
+        reclamationId: claim.id,
+        codePir: claim.code_pir,
+        flightNumber: claim.flight_number,
+        pnr: claim.pnr,
+        bagageId: claimBag.id,
+        similarityScore,
+        matchedColor: claimBag.color,
+        matchedType: claimBag.bag_type,
+        matchedBrand: claimBag.brand,
+      });
+    }
+  });
+
+  suggestions.sort((a, b) => b.similarityScore - a.similarityScore);
+  return { attributes, suggestions };
 }
