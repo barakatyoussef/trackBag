@@ -1,20 +1,35 @@
-import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, Text, View } from 'react-native';
+import React, { useEffect } from 'react';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import NewClaimScreen from './src/screens/NewClaimScreen';
+import { supabase } from './src/config/supabase';
 
 export default function App() {
+  useEffect(() => {
+    async function initTestUser() {
+      const credentials = {
+        email: 'test@bagtrack.ma',
+        password: 'Password123!',
+      };
+
+      const { error } = await supabase.auth.signInWithPassword(credentials);
+
+      // si on a pas de compte on va le creer juste pour le test
+      if (error) {
+        await supabase.auth.signUp({
+          ...credentials,
+          options: {
+            data: { full_name: 'Youssef Test', role: 'passenger' },
+          },
+        });
+      }
+    }
+
+    initTestUser();
+  }, []);
+
   return (
-    <View style={styles.container}>
-      <Text>Open up App.js to start working on your app!</Text>
-      <StatusBar style="auto" />
-    </View>
+    <SafeAreaProvider>
+      <NewClaimScreen />
+    </SafeAreaProvider>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fff',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-});
