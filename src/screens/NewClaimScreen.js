@@ -33,6 +33,7 @@ export default function NewClaimScreen({ navigation, route }) {
   const [bagTagNumber, setBagTagNumber] = useState('');
   const [flightNumber, setFlightNumber] = useState('');
   const [pnr, setPnr] = useState('');
+  const [deliveryAddress, setDeliveryAddress] = useState('');
   const [isTagless, setIsTagless] = useState(false);
 
   // États Photo & AI Visual Bag Matching
@@ -138,7 +139,6 @@ export default function NewClaimScreen({ navigation, route }) {
     }
   };
 
-  // Suppression de la photo sélectionnée (Croix UX)
   const handleRemovePhoto = () => {
     setPhotoUri(null);
     setPhotoBase64(null);
@@ -149,6 +149,7 @@ export default function NewClaimScreen({ navigation, route }) {
     setBagTagNumber('');
     setFlightNumber('');
     setPnr('');
+    setDeliveryAddress('');
     setIsTagless(false);
     setScanVerified(false);
     setPhotoUri(null);
@@ -193,6 +194,7 @@ export default function NewClaimScreen({ navigation, route }) {
         pnr,
         bagTagNumber,
         isTagless,
+        deliveryAddress,
         photoBase64,
         aiAttributes: aiResult?.attributes || {
           color: bagColor,
@@ -231,10 +233,9 @@ export default function NewClaimScreen({ navigation, route }) {
     }
   };
 
-  // Remonte automatiquement le formulaire quand le clavier s'ouvre
-  const scrollToForm = () => {
+  const scrollToForm = (yOffset = 140) => {
     setTimeout(() => {
-      scrollViewRef.current?.scrollTo({ y: 130, animated: true });
+      scrollViewRef.current?.scrollTo({ y: yOffset, animated: true });
     }, 150);
   };
 
@@ -271,7 +272,7 @@ export default function NewClaimScreen({ navigation, route }) {
         </View>
       </View>
 
-      {/* GESTION DU CLAVIER (KEYBOARD AVOIDING VIEW) */}
+      {/* GESTION DU CLAVIER */}
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -361,7 +362,7 @@ export default function NewClaimScreen({ navigation, route }) {
                   value={bagTagNumber}
                   onChangeText={setBagTagNumber}
                   keyboardType="numeric"
-                  onFocus={scrollToForm}
+                  onFocus={() => scrollToForm(130)}
                 />
               </>
             )}
@@ -376,7 +377,7 @@ export default function NewClaimScreen({ navigation, route }) {
                   value={flightNumber}
                   onChangeText={setFlightNumber}
                   autoCapitalize="characters"
-                  onFocus={scrollToForm}
+                  onFocus={() => scrollToForm(150)}
                 />
               </View>
 
@@ -390,10 +391,20 @@ export default function NewClaimScreen({ navigation, route }) {
                   onChangeText={setPnr}
                   autoCapitalize="characters"
                   maxLength={6}
-                  onFocus={scrollToForm}
+                  onFocus={() => scrollToForm(150)}
                 />
               </View>
             </View>
+
+            <Text style={styles.inputLabel}>Adresse de livraison (Domicile / Hôtel)</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="Ex: 45 Bd d'Anfa, Casablanca"
+              placeholderTextColor={COLORS.textMuted}
+              value={deliveryAddress}
+              onChangeText={setDeliveryAddress}
+              onFocus={() => scrollToForm(220)}
+            />
           </View>
 
           {/* ÉTAPE 3 : AI VISUAL BAG MATCHING */}

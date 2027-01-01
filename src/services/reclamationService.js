@@ -61,6 +61,7 @@ export async function createReclamation({
   pnr,
   bagTagNumber,
   isTagless,
+  deliveryAddress,
   photoBase64,
   aiAttributes,
 }) {
@@ -77,6 +78,7 @@ export async function createReclamation({
       passenger_id: passengerId,
       flight_number: flightNumber.trim().toUpperCase(),
       pnr: pnr.trim().toUpperCase(),
+      delivery_address: deliveryAddress?.trim() || null,
       status: 'registered',
     })
     .select()
