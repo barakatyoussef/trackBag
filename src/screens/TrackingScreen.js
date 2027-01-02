@@ -114,12 +114,6 @@ export default function TrackingScreen({ navigation, route }) {
               item.id === updated.id ? { ...item, ...updated } : item
             )
           );
-          if (updated.status !== 'delivered') {
-            Alert.alert(
-              'Mise à jour Temps Réel',
-              `Nouveau statut : ${STATUS_LABELS[updated.status] || updated.status}`
-            );
-          }
         }
       )
       .subscribe();

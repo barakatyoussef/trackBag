@@ -1,10 +1,15 @@
-import React from 'react';
-import { View, Text } from 'react-native';
-import { NavigationContainer } from '@react-navigation/native';
+import React, { useEffect, useRef } from 'react';
+import { View, Text, AppState } from 'react-native';
+import {
+  NavigationContainer,
+  createNavigationContainerRef,
+  CommonActions,
+} from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import * as Notifications from 'expo-notifications';
 
 import DashboardScreen from '../screens/DashboardScreen';
 import NewClaimScreen from '../screens/NewClaimScreen';
@@ -16,6 +21,7 @@ import { COLORS } from '../theme/colors';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
+export const navigationRef = createNavigationContainerRef();
 
 function CompensationPlaceholder() {
   return (
@@ -90,13 +96,78 @@ function PassengerTabs() {
 }
 
 export default function AppNavigator() {
+  const pendingReclamationId = useRef(null);
+
+  const flushPendingNavigation = () => {
+    const targetId = pendingReclamationId.current;
+    if (!targetId || !navigationRef.isReady()) return;
+
+    pendingReclamationId.current = null;
+    navigationRef.dispatch(
+      CommonActions.reset({
+        index: 0,
+        routes: [
+          {
+            name: 'PassengerHome',
+            state: {
+              index: 2,
+              routes: [
+                { name: 'Dashboard' },
+                { name: 'NewClaim' },
+                { name: 'Tracking', params: { reclamationId: targetId } },
+                { name: 'Compensation' },
+              ],
+            },
+          },
+        ],
+      })
+    );
+  };
+
+  useEffect(() => {
+    // 1. Clic sur notification (app ouverte ou reprise depuis arrière-plan)
+    const sub = Notifications.addNotificationResponseReceivedListener(
+      (response) => {
+        const recId =
+          response?.notification?.request?.content?.data?.reclamationId;
+        if (recId) {
+          pendingReclamationId.current = recId;
+          flushPendingNavigation();
+        }
+      }
+    );
+
+    // 2. Si l'app revient au premier plan après un clic notification
+    const appStateSub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        flushPendingNavigation();
+      }
+    });
+
+    return () => {
+      sub.remove();
+      appStateSub.remove();
+    };
+  }, []);
+
   return (
-    <NavigationContainer>
+    <NavigationContainer
+      ref={navigationRef}
+      onReady={async () => {
+        const lastResponse =
+          await Notifications.getLastNotificationResponseAsync();
+        const recId =
+          lastResponse?.notification?.request?.content?.data?.reclamationId;
+        if (recId) {
+          pendingReclamationId.current = recId;
+        }
+        flushPendingNavigation();
+      }}
+    >
       <Stack.Navigator
-        initialRouteName="PassengerHome"
+        initialRouteName="AgentConsole"
         screenOptions={{ headerShown: false, animation: 'slide_from_right' }}
       >
-        {/* Écran 1 (AuthScreen de Houssam) viendra ici comme initialRouteName et redirigera selon role */}
         <Stack.Screen name="PassengerHome" component={PassengerTabs} />
         <Stack.Screen name="AgentConsole" component={AgentConsoleScreen} />
       </Stack.Navigator>
