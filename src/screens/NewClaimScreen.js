@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   View,
   Text,
@@ -9,11 +9,13 @@ import {
   Alert,
   ActivityIndicator,
   Switch,
+  BackHandler,
 } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import ScreenLayout from '../components/ScreenLayout';
+import QrScannerFrame from '../components/QrScannerFrame';
 import { commonStyles } from '../theme/commonStyles';
 import { analyzeBagAndMatch } from '../services/visionService';
 import { createReclamation } from '../services/reclamationService';
@@ -27,6 +29,7 @@ export default function NewClaimScreen({ navigation, route }) {
   const [scannerOpen, setScannerOpen] = useState(false);
   const [scanned, setScanned] = useState(false);
   const [scanVerified, setScanVerified] = useState(false);
+  const [torchOn, setTorchOn] = useState(false);
   const [bagTagNumber, setBagTagNumber] = useState('');
   const [flightNumber, setFlightNumber] = useState('');
   const [pnr, setPnr] = useState('');
@@ -44,21 +47,44 @@ export default function NewClaimScreen({ navigation, route }) {
   const handleBarcodeScanned = ({ data }) => {
     setScanned(true);
     setScannerOpen(false);
+    setTorchOn(false);
     const raw = (data || '').trim();
     if (!raw) {
       Alert.alert('Code-barres illisible', 'Veuillez basculer vers la saisie assistée.');
       return;
     }
 
+    // Réinitialiser les champs à vide pour éviter de garder un ancien scan erroné
+    let nextTag = '';
+    let nextFlight = '';
+    let nextPnr = '';
+
     const tagMatch = raw.match(/\b\d{10}\b/);
+    if (tagMatch) {
+      nextTag = tagMatch[0];
+    }
+
     const flightMatch = raw.match(/\b([A-Z]{2}\s?\d{3,4})\b/i);
-    const pnrMatch = raw.match(/\b([A-Z0-9]{6})\b/i);
+    if (flightMatch) {
+      nextFlight = flightMatch[0].replace(/\s+/g, '').toUpperCase();
+    }
 
-    if (tagMatch) setBagTagNumber(tagMatch[0]);
-    if (flightMatch) setFlightNumber(flightMatch[0].replace(/\s+/g, '').toUpperCase());
-    if (pnrMatch && pnrMatch[0] !== tagMatch?.[0]) setPnr(pnrMatch[0].toUpperCase());
-    if (!tagMatch && !flightMatch) setBagTagNumber(raw.slice(0, 15));
+    const tokens = raw.toUpperCase().split(/[\s,;|/-]+/);
+    const foundPnr = tokens.find(
+      (t) => /^[A-Z0-9]{6}$/.test(t) && t !== nextFlight && t !== nextTag
+    );
+    if (foundPnr) {
+      nextPnr = foundPnr;
+    }
 
+    if (!nextTag && !nextFlight && !nextPnr) {
+      nextTag = raw.slice(0, 15);
+    }
+
+    setBagTagNumber(nextTag);
+    setFlightNumber(nextFlight);
+    setPnr(nextPnr);
+    setIsTagless(false);
     setScanVerified(true);
     Alert.alert('Scan validé', 'Informations extraites automatiquement.');
   };
@@ -72,8 +98,19 @@ export default function NewClaimScreen({ navigation, route }) {
       }
     }
     setScanned(false);
+    setTorchOn(false);
     setScannerOpen(true);
   };
+
+  useEffect(() => {
+    if (!scannerOpen) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      setTorchOn(false);
+      setScannerOpen(false);
+      return true;
+    });
+    return () => sub.remove();
+  }, [scannerOpen]);
 
   const handlePickPhoto = async (useCamera = false) => {
     try {
@@ -173,10 +210,11 @@ export default function NewClaimScreen({ navigation, route }) {
         { text: 'Nouvelle déclaration', style: 'cancel', onPress: resetForm },
         {
           text: 'Suivre mon bagage',
-          onPress: () =>
-            navigation?.replace
-              ? navigation.replace('Tracking', { reclamationId: res.reclamation.id })
-              : navigation?.navigate?.('Tracking', { reclamationId: res.reclamation.id }),
+          onPress: () => {
+            const targetId = res.reclamation.id;
+            resetForm();
+            navigation?.navigate('Tracking', { reclamationId: targetId });
+          },
         },
       ]);
     } catch (err) {
@@ -188,6 +226,30 @@ export default function NewClaimScreen({ navigation, route }) {
   const scrollToForm = (y = 140) => {
     setTimeout(() => scrollViewRef.current?.scrollTo({ y, animated: true }), 150);
   };
+
+  if (scannerOpen) {
+    return (
+      <View style={{ flex: 1, backgroundColor: '#000' }}>
+        <CameraView
+          style={StyleSheet.absoluteFill}
+          facing="back"
+          enableTorch={torchOn}
+          barcodeScannerSettings={{
+            barcodeTypes: ['code128', 'itf14', 'ean13', 'pdf417', 'qr', 'code39'],
+          }}
+          onBarcodeScanned={scanned ? undefined : handleBarcodeScanned}
+        />
+        <QrScannerFrame
+          onClose={() => {
+            setTorchOn(false);
+            setScannerOpen(false);
+          }}
+          torchOn={torchOn}
+          onToggleTorch={() => setTorchOn((prev) => !prev)}
+        />
+      </View>
+    );
+  }
 
   return (
     <ScreenLayout
@@ -207,31 +269,12 @@ export default function NewClaimScreen({ navigation, route }) {
           <Text style={commonStyles.cardTitle}>Scan Rapide (Zero-Typing)</Text>
         </View>
 
-        {scannerOpen ? (
-          <View style={styles.scannerBox}>
-            <CameraView
-              style={{ flex: 1 }}
-              facing="back"
-              barcodeScannerSettings={{
-                barcodeTypes: ['code128', 'itf14', 'ean13', 'pdf417', 'qr', 'code39'],
-              }}
-              onBarcodeScanned={scanned ? undefined : handleBarcodeScanned}
-            />
-            <TouchableOpacity
-              style={styles.cancelScanBtn}
-              onPress={() => setScannerOpen(false)}
-            >
-              <Text style={styles.cancelScanText}>Fermer la caméra</Text>
-            </TouchableOpacity>
-          </View>
-        ) : (
-          <TouchableOpacity style={commonStyles.primaryBtn} onPress={openBarcodeScanner}>
-            <Ionicons name="qr-code-outline" size={18} color={COLORS.white} />
-            <Text style={commonStyles.primaryBtnText}>
-              Scanner Bag Tag / Boarding Pass
-            </Text>
-          </TouchableOpacity>
-        )}
+        <TouchableOpacity style={commonStyles.primaryBtn} onPress={openBarcodeScanner}>
+          <Ionicons name="qr-code-outline" size={18} color={COLORS.white} />
+          <Text style={commonStyles.primaryBtnText}>
+            Scanner Bag Tag / Boarding Pass
+          </Text>
+        </TouchableOpacity>
       </View>
 
       {/* ÉTAPE 02 : INFOS VOL & BAGAGE */}
@@ -416,9 +459,6 @@ export default function NewClaimScreen({ navigation, route }) {
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: 10 },
-  scannerBox: { height: 210, borderRadius: 12, overflow: 'hidden' },
-  cancelScanBtn: { backgroundColor: COLORS.danger, padding: 10, alignItems: 'center' },
-  cancelScanText: { color: COLORS.white, fontWeight: '700' },
   switchRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
