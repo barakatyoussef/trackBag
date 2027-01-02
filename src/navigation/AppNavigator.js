@@ -165,7 +165,7 @@ export default function AppNavigator() {
       }}
     >
       <Stack.Navigator
-        initialRouteName="AgentConsole"
+        initialRouteName="PassengerHome"
         screenOptions={{ headerShown: false, animation: 'slide_from_right' }}
       >
         <Stack.Screen name="PassengerHome" component={PassengerTabs} />
